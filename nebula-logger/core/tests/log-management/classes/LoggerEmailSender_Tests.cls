@@ -24,12 +24,6 @@ private class LoggerEmailSender_Tests {
   static {
     // Don't use the org's actual custom metadata records when running tests
     LoggerConfigurationSelector.useMocks();
-
-    // Salesforce now sends email only from verified domains, with a few exceptions for domains like gmail.com & hotmail.com
-    // To avoid the error "INSUFFICIENT_ACCESS_OR_READONLY, We can't send your email because your email address domain isn't verified.",
-    // a fake gmail.com address is used on the current user.
-    // Docs: https://help.salesforce.com/s/articleView?id=xcloud.security_user_email_verification_substitute_domain.htm&type=5
-    update new Schema.User(Id = System.UserInfo.getUserId(), Email = 'nebula.logger.testing.fake@gmail.com');
   }
 
   @IsTest
@@ -58,12 +52,15 @@ private class LoggerEmailSender_Tests {
 
   @IsTest
   static void it_should_send_email_notification_for_saveResult_errors_when_enabled() {
+    Schema.User sender = insertUserWithAllowedEmailDomain();
     LoggerEmailSender.MOCK_NOTIFICATIONS.add(new Schema.ApexEmailNotification(Email = 'some.email@test.com'));
     LoggerEmailSender.MOCK_NOTIFICATIONS.add(new Schema.ApexEmailNotification(UserId = System.UserInfo.getUserId()));
     System.Assert.areEqual(0, System.Limits.getEmailInvocations(), 'No emails should have been sent yet');
 
     Database.SaveResult saveResultWithError = LoggerMockDataCreator.createDatabaseSaveResult(false);
-    LoggerEmailSender.sendErrorEmail(Schema.LogEntry__c.SObjectType, new List<Database.SaveResult>{ saveResultWithError });
+    System.runAs(sender) {
+      LoggerEmailSender.sendErrorEmail(Schema.LogEntry__c.SObjectType, new List<Database.SaveResult>{ saveResultWithError });
+    }
 
     System.Assert.isTrue(
       LoggerEmailSender.SENT_EMAILS.get(0).getHtmlBody().contains(saveResultWithError.errors.get(0).getMessage()),
@@ -113,12 +110,15 @@ private class LoggerEmailSender_Tests {
 
   @IsTest
   static void it_should_send_email_notification_for_upsertResult_errors_when_enabled() {
+    Schema.User sender = insertUserWithAllowedEmailDomain();
     LoggerEmailSender.MOCK_NOTIFICATIONS.add(new Schema.ApexEmailNotification(Email = 'some.email@test.com'));
     LoggerEmailSender.MOCK_NOTIFICATIONS.add(new Schema.ApexEmailNotification(UserId = System.UserInfo.getUserId()));
     System.Assert.areEqual(0, System.Limits.getEmailInvocations(), 'No emails should have been sent yet');
 
     Database.UpsertResult upsertResultWithError = LoggerMockDataCreator.createDatabaseUpsertResult(false, false);
-    LoggerEmailSender.sendErrorEmail(Schema.LogEntry__c.SObjectType, new List<Database.UpsertResult>{ upsertResultWithError });
+    System.runAs(sender) {
+      LoggerEmailSender.sendErrorEmail(Schema.LogEntry__c.SObjectType, new List<Database.UpsertResult>{ upsertResultWithError });
+    }
 
     System.Assert.isTrue(
       LoggerEmailSender.SENT_EMAILS.get(0).getHtmlBody().contains(upsertResultWithError.errors.get(0).getMessage()),
@@ -164,5 +164,17 @@ private class LoggerEmailSender_Tests {
 
     System.Assert.areEqual(0, System.Limits.getEmailInvocations(), 'No emails should have been sent');
     System.Assert.isTrue(LoggerEmailSender.SENT_EMAILS.isEmpty(), 'No email messages should have been generated');
+  }
+
+  private static Schema.User insertUserWithAllowedEmailDomain() {
+    // Salesforce now sends email only from verified domains, with a few exceptions for domains like gmail.com & hotmail.com
+    // To avoid the error "INSUFFICIENT_ACCESS_OR_READONLY, We can't send your email because your email address domain isn't verified.",
+    // a fake gmail.com address is used on a dedicated user. Updating the current user instead can fail with UNABLE_TO_LOCK_ROW
+    // when other tests run in parallel as that user.
+    // Docs: https://help.salesforce.com/s/articleView?id=xcloud.security_user_email_verification_substitute_domain.htm&type=5
+    Schema.User user = LoggerMockDataCreator.createUser();
+    user.Email = 'nebula.logger.testing.fake@gmail.com';
+    insert user;
+    return user;
   }
 }
