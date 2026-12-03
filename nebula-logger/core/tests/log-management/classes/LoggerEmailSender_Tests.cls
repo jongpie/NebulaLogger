@@ -52,12 +52,12 @@ private class LoggerEmailSender_Tests {
 
   @IsTest
   static void it_should_send_email_notification_for_saveResult_errors_when_enabled() {
+    Schema.User sender = insertUserWithAllowedEmailDomain();
     LoggerEmailSender.MOCK_NOTIFICATIONS.add(new Schema.ApexEmailNotification(Email = 'some.email@test.com'));
     LoggerEmailSender.MOCK_NOTIFICATIONS.add(new Schema.ApexEmailNotification(UserId = System.UserInfo.getUserId()));
     System.Assert.areEqual(0, System.Limits.getEmailInvocations(), 'No emails should have been sent yet');
 
     Database.SaveResult saveResultWithError = LoggerMockDataCreator.createDatabaseSaveResult(false);
-    Schema.User sender = insertUserWithAllowedEmailDomain();
     System.runAs(sender) {
       LoggerEmailSender.sendErrorEmail(Schema.LogEntry__c.SObjectType, new List<Database.SaveResult>{ saveResultWithError });
     }
@@ -110,12 +110,12 @@ private class LoggerEmailSender_Tests {
 
   @IsTest
   static void it_should_send_email_notification_for_upsertResult_errors_when_enabled() {
+    Schema.User sender = insertUserWithAllowedEmailDomain();
     LoggerEmailSender.MOCK_NOTIFICATIONS.add(new Schema.ApexEmailNotification(Email = 'some.email@test.com'));
     LoggerEmailSender.MOCK_NOTIFICATIONS.add(new Schema.ApexEmailNotification(UserId = System.UserInfo.getUserId()));
     System.Assert.areEqual(0, System.Limits.getEmailInvocations(), 'No emails should have been sent yet');
 
     Database.UpsertResult upsertResultWithError = LoggerMockDataCreator.createDatabaseUpsertResult(false, false);
-    Schema.User sender = insertUserWithAllowedEmailDomain();
     System.runAs(sender) {
       LoggerEmailSender.sendErrorEmail(Schema.LogEntry__c.SObjectType, new List<Database.UpsertResult>{ upsertResultWithError });
     }
