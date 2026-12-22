@@ -77,4 +77,36 @@ describe('logger task queue tests', () => {
     }, '');
     expect(actualCombinedOutput).toEqual(expectedCombinedOutput);
   });
+
+  it('continues executing later tasks after an async task rejects', async () => {
+    const taskQueue = new LoggerServiceTaskQueue();
+    taskQueue.enqueueTask(async () => {
+      throw new Error('Async task failed');
+    });
+    await expect(taskQueue.executeTasks()).rejects.toThrow('Async task failed');
+
+    const laterActionFunction = jest.fn().mockReturnValue('later task output');
+    taskQueue.enqueueTask(laterActionFunction);
+    const processedTasks = await taskQueue.executeTasks();
+
+    expect(laterActionFunction).toHaveBeenCalledTimes(1);
+    expect(processedTasks.length).toEqual(1);
+    expect(processedTasks[0].output).toEqual('later task output');
+  });
+
+  it('continues executing later tasks after a sync task throws', async () => {
+    const taskQueue = new LoggerServiceTaskQueue();
+    taskQueue.enqueueTask(() => {
+      throw new Error('Sync task failed');
+    });
+    await expect(taskQueue.executeTasks()).rejects.toThrow('Sync task failed');
+
+    const laterActionFunction = jest.fn().mockReturnValue('later task output');
+    taskQueue.enqueueTask(laterActionFunction);
+    const processedTasks = await taskQueue.executeTasks();
+
+    expect(laterActionFunction).toHaveBeenCalledTimes(1);
+    expect(processedTasks.length).toEqual(1);
+    expect(processedTasks[0].output).toEqual('later task output');
+  });
 });
