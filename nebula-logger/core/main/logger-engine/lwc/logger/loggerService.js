@@ -132,6 +132,8 @@ export default class LoggerService {
           saveMethodName: providedSaveMethodName
         });
       } catch (error) {
+        // Put the unsaved entries back at the start of the buffer so that a subsequent saveLog() call can retry them
+        this.#componentLogEntries.unshift(...logEntriesToSave);
         if (this.#settings.isConsoleLoggingEnabled === true) {
           /* eslint-disable-next-line no-console */
           console.error(error);

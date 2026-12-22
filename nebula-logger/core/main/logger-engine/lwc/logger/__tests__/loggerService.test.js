@@ -124,6 +124,23 @@ describe('LoggerService tests', () => {
       // Should not log to console when console logging is disabled
       expect(console.error).not.toHaveBeenCalled();
     });
+
+    it('puts unsaved entries back in the buffer, in order, when saveComponentLogEntries fails', async () => {
+      getSettings.mockResolvedValue({ ...MOCK_GET_SETTINGS, isConsoleLoggingEnabled: true });
+      saveComponentLogEntries.mockRejectedValueOnce(new Error('Save failed'));
+      loggerService = new LoggerService();
+      await flushPromises();
+      const firstEntry = loggerService.info('first entry').getComponentLogEntry();
+      const secondEntry = loggerService.info('second entry').getComponentLogEntry();
+      await flushPromises();
+      expect(loggerService.getBufferSize()).toBe(2);
+
+      await expect(loggerService.saveLog()).rejects.toThrow('Save failed');
+
+      expect(loggerService.getBufferSize()).toBe(2);
+      // The buffer's contents are printed to the console when a save fails
+      expect(console.error).toHaveBeenLastCalledWith([firstEntry, secondEntry]);
+    });
   });
 
   // Note: Testing constructor error handling is complex due to async task queue execution
