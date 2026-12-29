@@ -22,7 +22,7 @@ Constructor that automatically generates &amp; parses stack trace information ba
 
 #### `LoggerStackTrace(Exception apexException)`
 
-Constructor that parses stack trace information from the provided `Exception`
+Constructor that parses stack trace information from the provided `Exception`. When the exception has a cause, the type & message of each cause are added to the parsed stack trace
 
 ##### Parameters
 
