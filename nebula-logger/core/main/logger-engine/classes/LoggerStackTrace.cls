@@ -14,6 +14,7 @@
   'PMD.ApexDoc, PMD.AvoidDeeplyNestedIfStmts, PMD.CognitiveComplexity, PMD.CyclomaticComplexity, PMD.ExcessivePublicCount, PMD.NcssMethodCount, PMD.PropertyNamingConventions, PMD.StdCyclomaticComplexity'
 )
 public without sharing class LoggerStackTrace {
+  private static final String CAUSED_BY_LINE_PREFIX = 'Caused by';
   private static final String NEW_LINE_DELIMITER = '\n';
 
   private static Set<String> IGNORED_APEX_ORIGINS {
@@ -105,11 +106,12 @@ public without sharing class LoggerStackTrace {
   }
 
   /**
-   * @description Constructor that parses stack trace information from the provided `Exception`
+   * @description Constructor that parses stack trace information from the provided `Exception`.
+   *              When the exception has a cause, the type & message of each cause are added to the parsed stack trace
    * @param  apexException An instance of any `Exception` class
    */
   public LoggerStackTrace(Exception apexException) {
-    this(apexException?.getStackTraceString());
+    this(getStackTraceStringWithCauses(apexException));
   }
 
   /**
@@ -144,6 +146,11 @@ public without sharing class LoggerStackTrace {
     }
 
     String firstStackTraceLine = cleansedStackTraceLines.get(0);
+    // If all of the outer exception's own lines were removed, then there is no location to parse for the outer exception
+    if (firstStackTraceLine.startsWith(CAUSED_BY_LINE_PREFIX)) {
+      return;
+    }
+
     if (firstStackTraceLine == 'External entry point' && cleansedStackTraceLines.size() > 1) {
       firstStackTraceLine = cleansedStackTraceLines.get(1);
     }
@@ -178,6 +185,26 @@ public without sharing class LoggerStackTrace {
     }
 
     this.Location = cleanedLocation;
+  }
+
+  private static String getStackTraceStringWithCauses(Exception apexException) {
+    String stackTraceString = apexException?.getStackTraceString();
+    Exception cause = apexException?.getCause();
+    if (cause == null || String.isBlank(stackTraceString)) {
+      return stackTraceString;
+    }
+
+    // The platform adds a line that only contains 'Caused by' before the stack trace of each cause in the chain,
+    // but it does not include the type or message of the cause
+    List<String> stackTraceLines = new List<String>();
+    for (String stackTraceLine : stackTraceString.split(NEW_LINE_DELIMITER)) {
+      if (cause != null && stackTraceLine == CAUSED_BY_LINE_PREFIX) {
+        stackTraceLine += ': ' + cause.getTypeName() + ': ' + cause.getMessage();
+        cause = cause.getCause();
+      }
+      stackTraceLines.add(stackTraceLine);
+    }
+    return String.join(stackTraceLines, NEW_LINE_DELIMITER);
   }
 
   private AnonymousBlock generateAnonymousBlock(String cleanedLocation) {
@@ -271,7 +298,8 @@ public without sharing class LoggerStackTrace {
           // Example: 'Class.Logger.info: line 56, column 1'
           formattedOrigin = '.' + ignoredOrigin.trim() + '.';
         }
-        if (currentStackTraceLine.contains(formattedOrigin)) {
+        // The message of a cause can contain anything, including the name of an ignored origin, so always keep these lines
+        if (currentStackTraceLine.contains(formattedOrigin) && currentStackTraceLine.startsWith(CAUSED_BY_LINE_PREFIX) == false) {
           ignoreLine = true;
           continue;
         }

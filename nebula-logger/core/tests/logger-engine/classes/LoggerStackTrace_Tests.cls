@@ -68,6 +68,66 @@ private class LoggerStackTrace_Tests {
   }
 
   @IsTest
+  static void it_should_include_type_and_message_of_each_cause_for_apex_exception_constructor() {
+    // Don't bother testing stack trace logic when using a namespace prefix - there are
+    // some platform limitations that prevent these tests from behaving as expected
+    if (LoggerStackTrace.class.getName().contains('.') == true) {
+      return;
+    }
+
+    System.Exception rootCause = new System.MathException('Divide by 0');
+    System.Exception intermediateCause = new System.CalloutException('No rate was returned', rootCause);
+    System.Exception apexException = new System.IllegalArgumentException('The invoice could not be saved', intermediateCause);
+    String originalStackTraceString = apexException.getStackTraceString();
+    System.Assert.areEqual(3, originalStackTraceString.split('Caused by').size(), 'Expected 1 line per cause: ' + originalStackTraceString);
+
+    LoggerStackTrace stackTrace = new LoggerStackTrace(apexException);
+
+    String intermediateCauseLine = '\nCaused by: System.CalloutException: No rate was returned\n';
+    String rootCauseLine = '\nCaused by: System.MathException: Divide by 0\n';
+    System.Assert.isTrue(stackTrace.ParsedStackTraceString.contains(intermediateCauseLine), stackTrace.ParsedStackTraceString);
+    System.Assert.isTrue(stackTrace.ParsedStackTraceString.contains(rootCauseLine), stackTrace.ParsedStackTraceString);
+    System.Assert.isTrue(
+      stackTrace.ParsedStackTraceString.indexOf(intermediateCauseLine) < stackTrace.ParsedStackTraceString.indexOf(rootCauseLine),
+      stackTrace.ParsedStackTraceString
+    );
+    // The location & source should still be those of the outer exception
+    LoggerStackTrace stringBasedStackTrace = new LoggerStackTrace(originalStackTraceString);
+    System.Assert.areEqual(stringBasedStackTrace.Location, stackTrace.Location);
+    System.Assert.areEqual(stringBasedStackTrace.Source.ApiName, stackTrace.Source.ApiName);
+    System.Assert.areEqual(stringBasedStackTrace.Source.ActionName, stackTrace.Source.ActionName);
+    System.Assert.areEqual(stringBasedStackTrace.Source.LineNumber, stackTrace.Source.LineNumber);
+  }
+
+  @IsTest
+  static void it_should_keep_cause_line_when_its_message_contains_an_ignored_origin() {
+    String ignoredClassName = 'SomeIgnoredUtilityClass';
+    String mockStackTrace =
+      'Class.SomeClass.someMethod: line 1, column 1' +
+      '\nCaused by: System.DmlException: Class.' +
+      ignoredClassName +
+      '.someMethod: line 99999, column 1' +
+      '\nClass.SomeOtherClass.someMethod: line 2, column 1';
+    LoggerStackTrace.ignoreOrigin(LoggerStackTrace.SourceLanguage.Apex, ignoredClassName);
+
+    LoggerStackTrace stackTrace = new LoggerStackTrace(mockStackTrace);
+
+    System.Assert.areEqual('SomeClass.someMethod', stackTrace.Location);
+    System.Assert.areEqual(mockStackTrace, stackTrace.ParsedStackTraceString);
+  }
+
+  @IsTest
+  static void it_should_not_set_location_when_only_the_stack_trace_of_the_cause_is_available() {
+    String causeStackTrace = 'Caused by: System.JSONException: Unexpected character at line items\nClass.SomeClass.someMethod: line 1, column 1';
+
+    LoggerStackTrace stackTrace = new LoggerStackTrace('()\n' + causeStackTrace);
+
+    System.Assert.isNull(stackTrace.Location);
+    System.Assert.isNull(stackTrace.Source);
+    System.Assert.areEqual(causeStackTrace, stackTrace.ParsedStackTraceString);
+  }
+
+  @IsTest
   static void it_should_set_details_for_apex_inner_class_constructor_trace_string() {
     // Don't bother testing stack trace logic when using a namespace prefix - there are
     // some platform limitations that prevent these tests from behaving as expected
